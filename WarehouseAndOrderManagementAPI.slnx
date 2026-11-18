@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/code/">
+    <Project Path="code/WarehouseAndOrderManagementAPI.csproj" />
+  </Folder>
+  <Project Path="WarehouseAndOrderManagementAPI.Test/WarehouseAndOrderManagementAPI.Test.csproj" />
+</Solution>

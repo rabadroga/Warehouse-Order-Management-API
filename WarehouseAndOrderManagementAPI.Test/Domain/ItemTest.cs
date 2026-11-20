@@ -1,34 +1,40 @@
 namespace WarehouseAndOrderManagementAPI.Test;
+
 using WarehouseAndOrderManagementAPI;
 
 public class ItemTest
 {
     [Fact]
-    public void Item_ValidParams_CreatedValidItem()
+    public void TryCreate_ValidParamsWithSpacesAndMixedCase_CreatesNormalizedItem()
     {
-        // Given
-        var item = new Item("1111", "handle", "pcs");
-    
+        // When
+        var result = Item.TryCreate("  ab-11  ", "  Handle  ", "  PCS  ", out var item);
+
         // Then
-        Assert.Equal("1111", item.Sku);
-        Assert.Equal("handle", item.Name);
+        Assert.True(result);
+        Assert.NotNull(item);
+        Assert.Equal("AB-11", item.Sku);
+        Assert.Equal("Handle", item.Name);
         Assert.Equal("pcs", item.Unit);
     }
 
     [Theory]
-    [InlineData("", "handle", "pcs", "sku")]
-    [InlineData("    ", "handle", "pcs", "sku")]
-    [InlineData(null, "handle", "pcs", "sku")]
-    [InlineData("1111", "", "pcs", "name")]
-    [InlineData("1111", "   ", "pcs", "name")]
-    [InlineData("1111", null, "pcs", "name")]
-    [InlineData("1111", "handle", "", "unit")]
-    [InlineData("1111", "handle", "   ", "unit")]
-    [InlineData("1111", "handle", null, "unit")]
-    public void Item_NullOrWhiteSpaceParams_ThrowsException(string? sku, string? name, string? unit, string paramName)
+    [InlineData("", "handle", "pcs")]
+    [InlineData("    ", "handle", "pcs")]
+    [InlineData(null, "handle", "pcs")]
+    [InlineData("1111", "", "pcs")]
+    [InlineData("1111", "   ", "pcs")]
+    [InlineData("1111", null, "pcs")]
+    [InlineData("1111", "handle", "")]
+    [InlineData("1111", "handle", "   ")]
+    [InlineData("1111", "handle", null)]
+    public void Item_NullOrWhiteSpaceParams_ReturnFalseAndNullObject(string? sku, string? name, string? unit) //Возможно, в метода создания нужно будет указывать, какие параметры выдали ошибку
     {
-        //Given & Then
-        var exception = Assert.ThrowsAny<ArgumentException>(() => new Item(sku!, name!, unit!));
-        Assert.Equal(paramName, exception.ParamName);
+        //Given
+        var result = Item.TryCreate(sku, name, unit, out var item);
+
+        //Then
+        Assert.False(result);
+        Assert.Null(item);
     }
 }

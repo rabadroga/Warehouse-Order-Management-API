@@ -41,11 +41,14 @@ public sealed class Item
 
         invalidParams = null;
 
-        string normalizedSku = sku!.Trim().ToUpperInvariant();
+        string normalizedSku = NormalizeSku(sku!);
         string normalizedName = name!.Trim();
         string normalizedUnit = unit!.Trim().ToLowerInvariant();
 
         result = new(normalizedSku, normalizedName, normalizedUnit);
         return true;
     }
+
+    public static string NormalizeSku(string sku) 
+        => sku.Trim().ToUpperInvariant();
 }

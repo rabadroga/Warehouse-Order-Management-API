@@ -1,10 +1,12 @@
-namespace WarehouseAndOrderManagementAPI;
+using System.Diagnostics.CodeAnalysis;
 
-public class Item //а может сделать его рекордом со своим фабричным конструктором? У него же не должен меняться ни один параметр
+namespace WarehouseAndOrderManagementAPI.Domain;
+
+public sealed class Item
 {
-    public string Sku { get; } //артикул товара
-    public string Name { get; } //его наименование
-    public string Unit { get; } //единица измерения товара //мб нужно будет сделать енум в будущем? Или это уже будет потом справочник в БД, когда буду его внедрять?
+    public string Sku { get; }
+    public string Name { get; }
+    public string Unit { get; }
 
     private Item(string sku, string name, string unit)
     {
@@ -13,14 +15,31 @@ public class Item //а может сделать его рекордом со с
         Unit = unit;
     }
 
-    public static bool TryCreate(string? sku, string? name, string? unit, out Item? result)
+    public static bool TryCreate(string? sku, string? name, string? unit, [NotNullWhen(true)] out Item? result, [NotNullWhen(false)] out IReadOnlyList<string>? invalidParams)
     {
-        result = null;
+        var rawInvalid = new List<string>();
 
-        if (string.IsNullOrWhiteSpace(sku)
-            || string.IsNullOrWhiteSpace(name)
-            || string.IsNullOrWhiteSpace(unit))
+        if (string.IsNullOrWhiteSpace(sku))
+        {
+            rawInvalid.Add(nameof(sku));
+        }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            rawInvalid.Add(nameof(name));
+        }
+        if (string.IsNullOrWhiteSpace(unit))
+        {
+            rawInvalid.Add(nameof(unit));
+        }
+
+        if (rawInvalid.Count > 0)
+        {
+            invalidParams = rawInvalid;
+            result = null;
             return false;
+        }
+
+        invalidParams = null;
 
         string normalizedSku = sku!.Trim().ToUpperInvariant();
         string normalizedName = name!.Trim();
@@ -29,5 +48,4 @@ public class Item //а может сделать его рекордом со с
         result = new(normalizedSku, normalizedName, normalizedUnit);
         return true;
     }
-    //посмотри еще как я создал ветку в гите. Норм же оформляю и называю?
 }

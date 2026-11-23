@@ -1,6 +1,6 @@
 using WarehouseAndOrderManagementAPI.Domain;
 
-namespace WarehouseAndOrderManagementAPI.Application;
+namespace WarehouseAndOrderManagementAPI.Application.Outcomes;
 
 public abstract record FindItemBySkuOutcome
 {
@@ -8,7 +8,7 @@ public abstract record FindItemBySkuOutcome
 
     public sealed record Success(Item Item) : FindItemBySkuOutcome;
 
-    public sealed record InvalidSku() : FindItemBySkuOutcome;
+    public sealed record InvalidSku : FindItemBySkuOutcome;
 
     public sealed record NotFound(string Sku) : FindItemBySkuOutcome;
 }

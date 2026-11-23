@@ -63,4 +63,27 @@ public class ItemTests
         Assert.Contains("name", invalidParams);
         Assert.Contains("unit", invalidParams);
     }
+
+    [Theory]
+    [InlineData(" abc-11   ")]
+    [InlineData("aBc-11")]
+    public void NormalizeSku_RawSku_ReturnNormalizedSku(string sku)
+    {
+        // When
+        var normalizedSku = Item.NormalizeSku(sku);
+        string validationSku = "ABC-11";
+
+        //Then
+        Assert.Equal(validationSku, normalizedSku);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(null)]
+    public void NormalizeSku_NullOrWhiteSpaceSku_ThrowException(string? sku)
+    {
+        // When && Then
+        Assert.ThrowsAny<ArgumentException>(() => Item.NormalizeSku(sku!));
+    }
 }

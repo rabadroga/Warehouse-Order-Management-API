@@ -1,31 +1,34 @@
 using WarehouseAndOrderManagementAPI.Domain;
+using WarehouseAndOrderManagementAPI.Application.Outcomes;
 
 namespace WarehouseAndOrderManagementAPI.Application;
 
-public class ItemService
+public sealed class ItemService
 {
     private readonly IItemRepository _repo;
 
     public ItemService(IItemRepository repo)
     {
+        ArgumentNullException.ThrowIfNull(repo);
+
         _repo = repo;
     }
 
-    public async Task<AddItemOutcome> AddItemAsync(string sku, string name, string unit, CancellationToken ct = default)
+    public async Task<CreateItemOutcome> CreateAsync(string? sku, string? name, string? unit, CancellationToken ct = default)
     {
         if (!Item.TryCreate(sku, name, unit, out var item, out var invalidParams))
         {
-            return new AddItemOutcome.InvalidParams(invalidParams);
+            return new CreateItemOutcome.InvalidParams(invalidParams);
         }
 
         var checkedItem = await _repo.FindItemBySkuAsync(item.Sku, ct);
         if (checkedItem is not null)
         {
-            return new AddItemOutcome.ExistedSku(item.Sku);
+            return new CreateItemOutcome.AlreadyExists(item.Sku);
         }
 
-        await _repo.CreateAsync(item!, ct);
-        return new AddItemOutcome.Success(item);
+        await _repo.CreateAsync(item, ct);
+        return new CreateItemOutcome.Success(item);
     }
 
     public async Task<FindItemBySkuOutcome> FindItemBySkuAsync(string? sku, CancellationToken ct = default)
@@ -45,7 +48,4 @@ public class ItemService
 
         return new FindItemBySkuOutcome.Success(foundItem);
     }
-
-    //надо все тестами покрыть
-    //тут надо будет понять, как создаются пустышки и как это все проверяется. Но сначала создам логику БД
 }

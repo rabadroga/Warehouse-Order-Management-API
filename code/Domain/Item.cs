@@ -50,5 +50,9 @@ public sealed class Item
     }
 
     public static string NormalizeSku(string sku) 
-        => sku.Trim().ToUpperInvariant();
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sku);
+
+        return sku.Trim().ToUpperInvariant();
+    }
 }

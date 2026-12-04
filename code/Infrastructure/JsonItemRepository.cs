@@ -60,7 +60,7 @@ public sealed class JsonItemRepository : IItemRepository
 
         if (!Item.TryCreate(currentModel.Sku, currentModel.Name, currentModel.Unit, out var item, out _))
         {
-            throw new InvalidDataException("Innvalid item params");
+            throw new InvalidDataException("Invalid item params");
         }
 
         return item;
@@ -86,7 +86,7 @@ public sealed class JsonItemRepository : IItemRepository
 
         if (loaded.Any(m => m == null))
         {
-            throw new InvalidDataException("List have null items");
+            throw new InvalidDataException("List has null items");
         }
 
         return loaded;

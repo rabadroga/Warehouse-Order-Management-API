@@ -1,40 +1,52 @@
-﻿using WarehouseAndOrderManagementAPI.Application;
+﻿using Microsoft.Extensions.Options;
+using Scalar.AspNetCore;
+using WarehouseAndOrderManagementAPI.Application;
 using WarehouseAndOrderManagementAPI.Infrastructure;
-using WarehouseAndOrderManagementAPI.ConsoleUI;
 
 namespace WarehouseAndOrderManagementAPI;
 
-public static class Program
+public class Program
 {
-    public static async Task<int> Main()
+    public static void Main(string[] args)
     {
-        try
+        var builder = WebApplication.CreateBuilder(args);
+
+        builder.Services.AddOpenApi();
+        builder.Services.AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName)
+                .Validate(options => !string.IsNullOrWhiteSpace(options.StoragePath), "Invalid storage path")
+                .ValidateOnStart();
+
+        builder.Host.UseDefaultServiceProvider(options =>
         {
-            string filePath = Path.Combine(AppContext.BaseDirectory, "items.json");
-            var repo = new JsonItemRepository(filePath);
-            var service = new ItemService(repo);
+            options.ValidateScopes = true;
+            options.ValidateOnBuild = true;
+        });
 
-            var successCreation = await service.CreateAsync("hh-c-320-66  ", "Pull handle", "Pcs");
-            OutputPrinter.PrintCreationOutcome(successCreation);
-
-            var successSearch = await service.FindItemBySkuAsync("HH-c-320-66");
-            OutputPrinter.PrintSearchOutcome(successSearch);
-
-            var notFoundSearch = await service.FindItemBySkuAsync("1111");
-            OutputPrinter.PrintSearchOutcome(notFoundSearch);
-
-            var invalidParamsForCreation = await service.CreateAsync("  ", "knob", "");
-            OutputPrinter.PrintCreationOutcome(invalidParamsForCreation);
-
-            var invalidSearch = await service.FindItemBySkuAsync("  ");
-            OutputPrinter.PrintSearchOutcome(invalidSearch);
-
-            return 0;
-        }
-        catch (Exception ex)
+        builder.Services.AddSingleton<IItemRepository>(sp =>
         {
-            OutputPrinter.PrintStorageError(ex);
-            return 1;
+            var resolvedPath = sp.GetRequiredService<IOptions<StorageOptions>>().Value.StoragePath;
+
+            if (!Path.IsPathFullyQualified(resolvedPath))
+            {
+                resolvedPath = Path.GetFullPath(Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, resolvedPath));
+            }
+
+            return new JsonItemRepository(resolvedPath);
+        });
+
+        builder.Services.AddScoped<ItemService>();
+
+        var app = builder.Build();
+
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapOpenApi();
+            app.MapScalarApiReference();
         }
+
+        app.MapGet("/health", () => TypedResults.Ok("ok"));
+
+        app.Run();
     }
 }

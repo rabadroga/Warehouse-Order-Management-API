@@ -1,7 +1,9 @@
 ﻿using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
+using WarehouseAndOrderManagementAPI.Api.ErrorHandling;
 using WarehouseAndOrderManagementAPI.Application;
 using WarehouseAndOrderManagementAPI.Infrastructure;
+using WarehouseAndOrderManagementAPI.Api.Endpoints;
 
 namespace WarehouseAndOrderManagementAPI;
 
@@ -37,7 +39,13 @@ public class Program
 
         builder.Services.AddScoped<ItemService>();
 
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
         var app = builder.Build();
+
+        app.UseExceptionHandler();
+        app.UseStatusCodePages();
 
         if (app.Environment.IsDevelopment())
         {
@@ -46,6 +54,8 @@ public class Program
         }
 
         app.MapGet("/health", () => TypedResults.Ok("ok"));
+
+        app.MapItemsEndpoints();
 
         app.Run();
     }

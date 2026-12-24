@@ -1,5 +1,6 @@
 using WarehouseAndOrderManagementAPI.Domain;
 using WarehouseAndOrderManagementAPI.Application.Outcomes;
+using System.Diagnostics;
 
 namespace WarehouseAndOrderManagementAPI.Application;
 
@@ -21,14 +22,16 @@ public sealed class ItemService
             return new CreateItemOutcome.InvalidParams(invalidParams);
         }
 
-        var checkedItem = await _repo.FindItemBySkuAsync(item.Sku, ct);
-        if (checkedItem is not null)
-        {
-            return new CreateItemOutcome.AlreadyExists(item.Sku);
-        }
+        var createResult = await _repo.CreateAsync(item, ct);
 
-        await _repo.CreateAsync(item, ct);
-        return new CreateItemOutcome.Success(item);
+        return createResult switch
+        {
+            CreateItemRepoOutcome.DuplicateSku duplicate => new CreateItemOutcome.AlreadyExists(duplicate.Sku),
+
+            CreateItemRepoOutcome.Success success => new CreateItemOutcome.Success(success.Item),
+
+            _ => throw new UnreachableException($"Unhandled outcome: {createResult.GetType().Name}")
+        };
     }
 
     public async Task<FindItemBySkuOutcome> FindItemBySkuAsync(string? sku, CancellationToken ct = default)

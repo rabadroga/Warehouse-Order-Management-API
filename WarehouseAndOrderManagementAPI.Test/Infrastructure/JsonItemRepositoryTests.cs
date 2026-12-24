@@ -3,6 +3,7 @@ namespace WarehouseAndOrderManagementAPI.Test.Infrastructure;
 using System.Text.Json;
 using WarehouseAndOrderManagementAPI.Domain;
 using WarehouseAndOrderManagementAPI.Infrastructure;
+using WarehouseAndOrderManagementAPI.Application.Outcomes;
 
 public sealed class JsonItemRepositoryTests : IDisposable
 {
@@ -45,7 +46,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task CreateAsync_WhenFileDoesNotExist_CreatesFileAndSavesItem()
     {
         // Given
-        var writerRepo = new JsonItemRepository(_filePath);
+        using var writerRepo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
 
@@ -54,7 +55,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
 
         // Then
         Assert.True(File.Exists(_filePath));
-        var readerRepo = new JsonItemRepository(_filePath);
+        using var readerRepo = new JsonItemRepository(_filePath);
         var foundItem = await readerRepo.FindItemBySkuAsync("abc", ct);
 
         Assert.NotNull(foundItem);
@@ -68,7 +69,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task CreateAsync_WhenFileIsEmpty_SavesItemOnFile()
     {
         // Given
-        var writerRepo = new JsonItemRepository(_filePath);
+        using var writerRepo = new JsonItemRepository(_filePath);
         await File.WriteAllBytesAsync(_filePath, []);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
@@ -78,7 +79,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
 
         // Then
         Assert.True(File.Exists(_filePath));
-        var readerRepo = new JsonItemRepository(_filePath);
+        using var readerRepo = new JsonItemRepository(_filePath);
         var foundItem = await readerRepo.FindItemBySkuAsync("abc", ct);
 
         Assert.NotNull(foundItem);
@@ -88,7 +89,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task CreateAsync_WhenFileAlreadyHasItems_AppendsNewItemWithoutOverwriting()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
         await repo.CreateAsync(item!, ct);
@@ -99,7 +100,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
         await repo.CreateAsync(newItem!, ct);
 
         // Then
-        var readerRepo = new JsonItemRepository(_filePath);
+        using var readerRepo = new JsonItemRepository(_filePath);
         var foundItem = await readerRepo.FindItemBySkuAsync("abc", ct);
         var foundNewItem = await readerRepo.FindItemBySkuAsync("111", ct);
 
@@ -112,7 +113,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     {
         // Given
         var newFilePath = Path.Combine(_tempDir, "nested", "folder", "items.json");
-        var writerRepo = new JsonItemRepository(newFilePath);
+        using var writerRepo = new JsonItemRepository(newFilePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
 
@@ -121,7 +122,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
 
         // Then
         Assert.True(File.Exists(newFilePath));
-        var readerRepo = new JsonItemRepository(newFilePath);
+        using var readerRepo = new JsonItemRepository(newFilePath);
         var foundItem = await readerRepo.FindItemBySkuAsync("abc", ct);
         Assert.NotNull(foundItem);
     }
@@ -130,7 +131,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task CreateAsync_WhenItemIsNull_ThrowsArgumentNullException()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
 
         // When & Then
@@ -138,18 +139,22 @@ public sealed class JsonItemRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateAsync_WhenSKUalreadyexists_ThrowsArgumentException()
+    public async Task CreateAsync_WhenSkuAlreadyExists_ReturnsDuplicateSkuOutcome()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
         var item = CreateValidItem();
         await repo.CreateAsync(item, ct);
 
         var item2 = CreateValidItem(name: "knob");
 
-        // When & Then
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() => repo.CreateAsync(item2, ct));
+        // When
+        var outcome = await repo.CreateAsync(item2, ct);
+
+        // Then
+        Assert.IsType<CreateItemRepoOutcome.DuplicateSku>(outcome);
+
         var currentItem = await repo.FindItemBySkuAsync(item.Sku, ct);
         Assert.Equal(item.Name, currentItem!.Name);
         
@@ -159,12 +164,12 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task CreateAsync_WhenCancellationRequested_ThrowsOperationCanceledException()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = new CancellationToken(true);
 
         // When & Then
-        await Assert.ThrowsAsync<OperationCanceledException>(() => repo.CreateAsync(item!, ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repo.CreateAsync(item!, ct));
         Assert.False(File.Exists(_filePath));
     }
 
@@ -173,7 +178,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     {
         // Given
         await File.WriteAllTextAsync(_filePath, "{ broken json ");
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
 
@@ -188,7 +193,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     {
         // Given
         await File.WriteAllTextAsync(_filePath, "null");
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var item = CreateValidItem();
         var ct = CancellationToken.None;
 
@@ -202,7 +207,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenMultipleItemsExist_ReturnsMatchingItem()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         Item.TryCreate("BCD", "Knob", "pcs", out var itemForSearch, out _);
         var ct = CancellationToken.None;
@@ -224,7 +229,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenItemDoesNotExist_ReturnsNull()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         Item.TryCreate("ABC", "Handle", "pcs", out var item, out _);
         var ct = CancellationToken.None;
         await repo.CreateAsync(item!, ct);
@@ -240,7 +245,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenFileDoesNotExist_ReturnsNullAndNoFile()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
 
         // When
@@ -256,7 +261,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenFileIsEmpty_ReturnsNullAndEmptyFile()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         await File.WriteAllBytesAsync(_filePath, []);
         var ct = CancellationToken.None;
 
@@ -276,7 +281,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenSkuIsNullOrWhiteSpace_ThrowsArgumentException(string? sku)
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
 
         //When & Then
@@ -287,11 +292,11 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenCancellationRequested_ThrowsOperationCanceledException()
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = new CancellationToken(true);
 
         // When & Then
-        await Assert.ThrowsAsync<OperationCanceledException>(() => repo.FindItemBySkuAsync("abc", ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repo.FindItemBySkuAsync("abc", ct));
         Assert.False(File.Exists(_filePath));
     }
 
@@ -300,7 +305,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     {
         // Given
         await File.WriteAllTextAsync(_filePath, "{ broken json ");
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
 
         // When & Then
@@ -314,7 +319,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     {
         // Given
         await File.WriteAllTextAsync(_filePath, "null");
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
 
         // When & Then
@@ -331,7 +336,7 @@ public sealed class JsonItemRepositoryTests : IDisposable
     public async Task FindItemBySkuAsync_WhenDataIsInvalid_ThrowsInvalidDataException(string jsonContent)
     {
         // Given
-        var repo = new JsonItemRepository(_filePath);
+        using var repo = new JsonItemRepository(_filePath);
         var ct = CancellationToken.None;
         await File.WriteAllTextAsync(_filePath, jsonContent);
 

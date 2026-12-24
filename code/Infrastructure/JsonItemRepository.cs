@@ -1,11 +1,13 @@
 using WarehouseAndOrderManagementAPI.Application;
 using WarehouseAndOrderManagementAPI.Domain;
 using System.Text.Json;
+using WarehouseAndOrderManagementAPI.Application.Outcomes;
 
 namespace WarehouseAndOrderManagementAPI.Infrastructure;
 
-public sealed class JsonItemRepository : IItemRepository
+public sealed class JsonItemRepository : IItemRepository, IDisposable
 {
+    private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly string _filePath;
 
     private static readonly JsonSerializerOptions _options = new()
@@ -14,6 +16,11 @@ public sealed class JsonItemRepository : IItemRepository
         PropertyNameCaseInsensitive = true,
     };
 
+    public void Dispose()
+    {
+        _semaphore.Dispose();
+    }
+
     public JsonItemRepository(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -21,55 +28,71 @@ public sealed class JsonItemRepository : IItemRepository
         _filePath = filePath;
     }
 
-    public async Task CreateAsync(Item item, CancellationToken ct)
+    public async Task<CreateItemRepoOutcome> CreateAsync(Item item, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(item);
 
-        var models = await LoadFromFileAsync(ct);
+        await _semaphore.WaitAsync(ct);
 
-        if (models.Any(m => string.Equals(m.Sku, item.Sku, StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            throw new ArgumentException("SKU already exists");
+            var models = await LoadFromFileAsync(ct);
+
+            if (models.Any(m => string.Equals(m.Sku, item.Sku, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new CreateItemRepoOutcome.DuplicateSku(item.Sku);
+            }
+
+            var currentModel = MapToStorageModel(item);
+
+            models.Add(currentModel);
+
+            await SaveToFileAsync(models, ct);
+
+            return new CreateItemRepoOutcome.Success(item);
         }
-
-        var currentModel = MapToStorageModel(item);
-
-        models.Add(currentModel);
-
-        await SaveToFileAsync(models, ct);
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     public async Task<Item?> FindItemBySkuAsync(string sku, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
-        var models = await LoadFromFileAsync(ct);
-        if (models.Count == 0)
+        await _semaphore.WaitAsync(ct);
+
+        try
         {
-            return null;
+            var models = await LoadFromFileAsync(ct);
+            if (models.Count == 0)
+            {
+                return null;
+            }
+
+            var currentModel = models.FirstOrDefault(sm => string.Equals(sm.Sku, sku, StringComparison.OrdinalIgnoreCase));
+
+            if (currentModel is null)
+            {
+                return null;
+            }
+
+            if (!Item.TryCreate(currentModel.Sku, currentModel.Name, currentModel.Unit, out var item, out _))
+            {
+                throw new InvalidDataException("Invalid item params");
+            }
+
+            return item;
         }
-
-        var currentModel = models.FirstOrDefault(sm => string.Equals(sm.Sku, sku, StringComparison.OrdinalIgnoreCase));
-
-        if (currentModel is null)
+        finally
         {
-            return null;
+            _semaphore.Release();
         }
-
-        if (!Item.TryCreate(currentModel.Sku, currentModel.Name, currentModel.Unit, out var item, out _))
-        {
-            throw new InvalidDataException("Invalid item params");
-        }
-
-        return item;
     }
 
     private async Task<List<ItemStorageModel>> LoadFromFileAsync(CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-
         if (!File.Exists(_filePath))
             return [];
 
